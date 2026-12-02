@@ -488,14 +488,14 @@ fn tryCache(arena: std.mem.Allocator, candidate: CacheCandidate, private_cache: 
 
         const timestamp = candidate.timestamp;
         if (explicitFreshness(timestamp, directives, response.expires, response.date)) |cc| {
-            if (cc.max_age == 0 and !cc.must_revalidate) {
+            if (cc.max_age == 0 and cc.must_revalidate == false) {
                 // Already stale on arrival, with nothing to revalidate it against.
                 break :blk null;
             }
             break :blk cc;
         }
 
-        if (!heuristicallyCacheable(status) and !directives.public) {
+        if (heuristicallyCacheable(status) == false and directives.public == false) {
             // Need a cacheable status and a public cache to use heuristic caching
             break :blk null;
         }
