@@ -148,8 +148,8 @@ const SqliteCachePath = union(enum) {
 const db_name = "cache.db";
 const db_files = [_][]const u8{ db_name, db_name ++ "-wal", db_name ++ "-shm" };
 
-pub fn init(allocator: std.mem.Allocator, path: SqliteCachePath, entry_limit: u32) !SqliteCache {
-    return open(allocator, path, entry_limit) catch |err| {
+pub fn init(allocator: std.mem.Allocator, path: SqliteCachePath, entry_limit: u32, max_conns: u16) !SqliteCache {
+    return open(allocator, path, entry_limit, max_conns) catch |err| {
         const cache_dir = switch (path) {
             .path => |p| p,
             .memory => return err,
@@ -168,13 +168,17 @@ pub fn init(allocator: std.mem.Allocator, path: SqliteCachePath, entry_limit: u3
                 else => return delete_err,
             };
         }
-        return open(allocator, path, entry_limit);
+        return open(allocator, path, entry_limit, max_conns);
     };
 }
 
-fn open(allocator: std.mem.Allocator, path: SqliteCachePath, entry_limit: u32) !SqliteCache {
+fn open(allocator: std.mem.Allocator, path: SqliteCachePath, entry_limit: u32, max_conns: u16) !SqliteCache {
+    // sqlite connections serialize writes anyway (WAL still has one writer),
+    // so there's no point matching the HTTP pool one-for-one at the high end.
+    const pool_size = std.math.clamp(max_conns, 1, 32);
+
     var pool = switch (path) {
-        .memory => try Pool.init(allocator, ":memory:"),
+        .memory => try Pool.init(allocator, ":memory:", pool_size),
         .path => |cache_dir| blk: {
             std.Io.Dir.cwd().createDirPath(lp.io, cache_dir) catch |e| {
                 log.err(
@@ -191,7 +195,7 @@ fn open(allocator: std.mem.Allocator, path: SqliteCachePath, entry_limit: u32) !
                 0,
             );
             defer allocator.free(full_path);
-            break :blk try Pool.init(allocator, full_path);
+            break :blk try Pool.init(allocator, full_path, pool_size);
         },
     };
     errdefer pool.deinit(allocator);
@@ -643,7 +647,7 @@ const HeaderIterator = struct {
 const testing = @import("../../testing.zig");
 
 fn setupCache(allocator: std.mem.Allocator) !SqliteCache {
-    return .init(allocator, .memory, 0);
+    return .init(allocator, .memory, 0, 5);
 }
 
 test "SqliteCache: basic put and get" {
@@ -1325,7 +1329,7 @@ test "SqliteCache: maintenance purges expired entries without validators" {
 }
 
 test "SqliteCache: expired purge uses the cache_expiry index" {
-    var cache = try SqliteCache.init(testing.allocator, .memory, 0);
+    var cache = try SqliteCache.init(testing.allocator, .memory, 0, 5);
     defer cache.deinit();
 
     const conn = try cache.pool.acquire();
@@ -1345,7 +1349,7 @@ test "SqliteCache: expired purge uses the cache_expiry index" {
 }
 
 test "SqliteCache: evicts oldest entries over the limit" {
-    var cache = try SqliteCache.init(testing.allocator, .memory, 3);
+    var cache = try SqliteCache.init(testing.allocator, .memory, 3, 5);
     defer cache.deinit();
 
     const now: u64 = @intCast(std.Io.Timestamp.now(testing.io, .boot).toSeconds());
@@ -1400,7 +1404,7 @@ test "SqliteCache: starts over from an unreadable database" {
     const cache_dir = try std.Io.Dir.path.join(testing.allocator, &.{ ".zig-cache", "tmp", &tmp.sub_path });
     defer testing.allocator.free(cache_dir);
 
-    var cache = try SqliteCache.init(testing.allocator, .{ .path = cache_dir }, 0);
+    var cache = try SqliteCache.init(testing.allocator, .{ .path = cache_dir }, 0, 5);
     defer cache.deinit();
 
     const now: u64 = @intCast(std.Io.Timestamp.now(testing.io, .boot).toSeconds());
@@ -1442,7 +1446,7 @@ test "SqliteCache: starts over from another schema version" {
         try conn.exec("create table cache (url text not null primary key, body blob not null) strict", .{});
     }
 
-    var cache = try SqliteCache.init(testing.allocator, .{ .path = cache_dir }, 0);
+    var cache = try SqliteCache.init(testing.allocator, .{ .path = cache_dir }, 0, 5);
     defer cache.deinit();
 
     {

@@ -47,10 +47,10 @@ pub fn Pool(comptime queries: anytype) type {
         slots: []Slot,
         starve_timeout: std.Io.Duration = .fromSeconds(2),
 
-        pub fn init(allocator: Allocator, path: [:0]const u8) !Self {
+        pub fn init(allocator: Allocator, path: [:0]const u8, max_conns: usize) !Self {
             // can't have a pool of connections to in-memory database, so, to keep the
             // API simple, we create a pool of 1.
-            const count: usize = if (std.mem.eql(u8, path, ":memory:")) 1 else 5;
+            const count: usize = if (std.mem.eql(u8, path, ":memory:")) 1 else @max(1, max_conns);
 
             var slots = try allocator.alloc(Slot, count);
             errdefer allocator.free(slots);
@@ -212,7 +212,7 @@ test "Sqlite: Pool" {
     defer tmp.cleanup();
     const path = try testing.tmpPath(&tmp, "pool.sqlite");
 
-    var pool = try TestPool.init(testing.allocator, path);
+    var pool = try TestPool.init(testing.allocator, path, 5);
     defer pool.deinit(testing.allocator);
 
     {
@@ -274,7 +274,7 @@ fn testPool(p: *TestPool) !void {
 
 test "Sqlite: Pool starved acquire times out" {
     const TestPool2 = Pool(.{});
-    var pool = try TestPool2.init(testing.allocator, ":memory:");
+    var pool = try TestPool2.init(testing.allocator, ":memory:", 5);
     defer pool.deinit(testing.allocator);
     pool.starve_timeout = .fromMilliseconds(10);
 
