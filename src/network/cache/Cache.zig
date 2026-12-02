@@ -459,7 +459,8 @@ fn tryCache(arena: std.mem.Allocator, candidate: CacheCandidate, private_cache: 
 
     if (request_has_authorization) {
         const d = response.directives;
-        if (!(d.public or d.s_maxage != null or d.must_revalidate)) {
+        const is_auth_cachable = d.public or d.s_maxage != null or d.must_revalidate;
+        if (!is_auth_cachable) {
             log.debug(.cache, "no store", .{ .url = url, .reason = "has_authorization" });
             return null;
         }
