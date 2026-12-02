@@ -63,7 +63,7 @@ const schema = [_][:0]const u8{
     \\      headers           blob not null,
     \\      script_cache      blob,
     \\      body              blob not null,
-    \\      primary key (url, private)
+    \\      primary key (url)
     \\ ) strict
     ,
     "create index cache_url on cache(url)",
@@ -235,15 +235,13 @@ pub fn get(self: *SqliteCache, arena: std.mem.Allocator, body_allocator: std.mem
 }
 
 fn readEntry(conn: Sqlite.Conn, arena: std.mem.Allocator, body_allocator: std.mem.Allocator, req: CacheGetRequest, privatecache: bool) !CacheGetResult {
-    // Private rows win over shared rows for the same URL, but only when
-    // privatecache is enabled; otherwise ignore any (stale) private rows.
+    // There's at most one row per url. If privatecache is disabled, ignore
+    // a (stale) private row left over from when it was enabled.
     var entry = (if (privatecache) try conn.row(
         \\ select status, stored_at, age_at_store, max_age, must_revalidate,
         \\     content_type, etag, last_modified, vary_headers, headers,
         \\     script_cache, body
         \\ from cache where url = $1
-        \\ order by private desc
-        \\ limit 1
     , .{req.url}) else try conn.row(
         \\ select status, stored_at, age_at_store, max_age, must_revalidate,
         \\     content_type, etag, last_modified, vary_headers, headers,
@@ -375,12 +373,12 @@ pub fn evict(self: *SqliteCache, url: []const u8) void {
     log.debug(.cache, "evict", .{ .url = url });
 }
 
-// Picks the same row get()/readEntry() would have picked for this url: the
-// private row when privatecache is on and one exists, otherwise the shared
-// row. Keeps deletes/updates from touching the other row's entry.
+// Picks the same row get()/readEntry() would have picked for this url:
+// ignores a (stale) private row when privatecache is disabled. Keeps
+// deletes/updates from touching an entry that get() wouldn't have served.
 fn targetRowid(conn: Sqlite.Conn, url: []const u8, privatecache: bool) !?i64 {
     return if (privatecache)
-        conn.scalar(i64, "select rowid from cache where url = $1 order by private desc limit 1", .{url})
+        conn.scalar(i64, "select rowid from cache where url = $1", .{url})
     else
         conn.scalar(i64, "select rowid from cache where url = $1 and private <> 1", .{url});
 }
