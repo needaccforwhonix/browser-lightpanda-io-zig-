@@ -529,12 +529,15 @@
     \\                           animationcancel for CSS animations, for pages
     \\                           that wait on them. Initial implementation can
     \\                           be CPU-heavy.
-    \\             privatecache  Let the HTTP cache (--http-cache-dir) store
-    \\                           responses with a Set-Cookie header, removing
-    \\                           the header. The cache and the cookie store
-    \\                           have different lifetimes and are shared
-    \\                           differently, so a cached response without its
-    \\                           Set-Cookie can make later requests fail.
+    \\             privatecache  Let the HTTP cache (--http-cache-dir) behave
+    \\                           as a private cache per RFC 9111, storing
+    \\                           responses that a shared cache must not:
+    \\                           those with a Set-Cookie header (stripped
+    \\                           before storing, since the cache and the
+    \\                           cookie store have different lifetimes and
+    \\                           are shared differently), Cache-Control:
+    \\                           private, and responses to requests bearing
+    \\                           an Authorization header.
     \\             webgl         getContext returns a WebGL context that draws
     \\                           nothing, instead of null. Renderers without a
     \\                           fallback (Compose for Web) then run, and their
