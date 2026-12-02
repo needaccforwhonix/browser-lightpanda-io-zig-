@@ -248,7 +248,7 @@ fn readEntry(conn: Sqlite.Conn, arena: std.mem.Allocator, body_allocator: std.me
         \\ select status, stored_at, age_at_store, max_age, must_revalidate,
         \\     content_type, etag, last_modified, vary_headers, headers,
         \\     script_cache, body
-        \\ from cache where url = $1 and private = 0
+        \\ from cache where url = $1 and private <> 1
     , .{req.url})) orelse {
         log.debug(.cache, "miss", .{ .url = req.url, .reason = "missing" });
         return .miss;
@@ -382,7 +382,7 @@ fn targetRowid(conn: Sqlite.Conn, url: []const u8, privatecache: bool) !?i64 {
     return if (privatecache)
         conn.scalar(i64, "select rowid from cache where url = $1 order by private desc limit 1", .{url})
     else
-        conn.scalar(i64, "select rowid from cache where url = $1 and private = 0", .{url});
+        conn.scalar(i64, "select rowid from cache where url = $1 and private <> 1", .{url});
 }
 
 fn deleteEntry(conn: Sqlite.Conn, url: []const u8, privatecache: bool) void {
