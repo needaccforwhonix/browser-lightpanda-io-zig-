@@ -4055,7 +4055,7 @@ pub const Transfer = struct {
             // generates it, so the entry is inert there.
             try conn.addRawHeader("Expect:");
         }
-        try conn.secretHeaders(&client.network.config.http_headers);
+        try conn.secretHeaders(&client.network.config.http_headers, client.use_proxy);
         try conn.commitHeaders();
 
         // Add cookies from cookie jar.
