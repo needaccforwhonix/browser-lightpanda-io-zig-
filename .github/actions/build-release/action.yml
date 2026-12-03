@@ -1,0 +1,62 @@
+name: "Build lightpanda release"
+description: "Restore the release binary from the cache, or build it"
+
+# The binary lands in zig-out/bin/lightpanda. Only main runs write the cache,
+# so the other workflows of a main commit, and the PRs based on it, reuse its
+# build. PR builds are not cached: they are scoped to the PR and would fill
+# the cache.
+
+inputs:
+  cpu:
+    description: 'value of -Dcpu'
+    required: false
+    default: 'x86_64'
+
+outputs:
+  cache-hit:
+    description: 'true if the binary came from the cache'
+    value: ${{ steps.cache.outputs.cache-hit }}
+
+runs:
+  using: "composite"
+
+  steps:
+    # The key holds the commit and a hash of the build args, so a change of
+    # flags never restores a binary built with other flags.
+    - name: build args and cache key
+      id: key
+      shell: bash
+      env:
+        CPU: ${{ inputs.cpu }}
+      run: |
+        args="-Dsnapshot_path=../../snapshot.bin -Dprebuilt_v8_path=v8/libc_v8.a -Doptimize=fast -Dorderfile=orderfile/lightpanda.ld -Dcpu=$CPU"
+        args_hash=$(echo "$args" | sha256sum | cut -c1-12)
+        echo "args=$args" >> "$GITHUB_OUTPUT"
+        echo "key=lightpanda-release-${RUNNER_OS}-${RUNNER_ARCH}-$(git rev-parse HEAD)-${args_hash}" >> "$GITHUB_OUTPUT"
+
+    - name: restore release build
+      id: cache
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: zig-out/bin/lightpanda
+        key: ${{ steps.key.outputs.key }}
+
+    - if: steps.cache.outputs.cache-hit != 'true'
+      uses: ./.github/actions/install
+
+    - if: steps.cache.outputs.cache-hit != 'true'
+      uses: ./.github/actions/v8-snapshot
+
+    - name: zig build release
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        ARGS: ${{ steps.key.outputs.args }}
+      run: zig build $ARGS
+
+    - name: save release build
+      if: steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: zig-out/bin/lightpanda
+        key: ${{ steps.key.outputs.key }}

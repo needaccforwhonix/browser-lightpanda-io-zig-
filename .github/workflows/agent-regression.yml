@@ -15,8 +15,8 @@ permissions:
   contents: read
 
 jobs:
-  # Keep identical to e2e-test.yml's zig-build-release so the nightly suite
-  # exercises the same build variant that gates PRs.
+  # Same build-release action as e2e-test.yml, so the nightly suite exercises
+  # the build that gates PRs. It reuses main's cached build of this commit.
   zig-build-release:
     name: zig build release
     runs-on: depot-ubuntu-latest
@@ -28,11 +28,8 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - uses: ./.github/actions/install
-      - uses: ./.github/actions/v8-snapshot
-
       - name: zig build release
-        run: zig build -Dsnapshot_path=../../snapshot.bin -Dprebuilt_v8_path=v8/libc_v8.a -Doptimize=fast -Dcpu=x86_64
+        uses: ./.github/actions/build-release
 
       - name: upload artifact
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

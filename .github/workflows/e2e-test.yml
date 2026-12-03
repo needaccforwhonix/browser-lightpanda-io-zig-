@@ -53,11 +53,8 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - uses: ./.github/actions/install
-      - uses: ./.github/actions/v8-snapshot
-
       - name: zig build release
-        run: zig build -Dsnapshot_path=../../snapshot.bin -Dprebuilt_v8_path=v8/libc_v8.a -Doptimize=fast -Dorderfile=orderfile/lightpanda.ld -Dcpu=x86_64
+        uses: ./.github/actions/build-release
 
       - name: upload artifact
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -82,14 +79,16 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
+      # The build runs the base's own build-release action, so its cache key
+      # matches the one main saved for this commit.
       - name: checkout base
-        run: git checkout --detach HEAD^1
-
-      - uses: ./.github/actions/install
-      - uses: ./.github/actions/v8-snapshot
+        run: |
+          git checkout --detach HEAD^1
+          # Until main has the build-release action, take it from this commit.
+          [ -d .github/actions/build-release ] || git checkout "$GITHUB_SHA" -- .github/actions/build-release
 
       - name: zig build release
-        run: zig build -Dsnapshot_path=../../snapshot.bin -Dprebuilt_v8_path=v8/libc_v8.a -Doptimize=fast -Dorderfile=orderfile/lightpanda.ld -Dcpu=x86_64
+        uses: ./.github/actions/build-release
 
       - name: upload artifact
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
