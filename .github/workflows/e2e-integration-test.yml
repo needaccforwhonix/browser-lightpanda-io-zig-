@@ -16,7 +16,7 @@ jobs:
   zig-build-release:
     name: zig build release
 
-    runs-on: ubuntu-latest
+    runs-on: depot-ubuntu-latest-16
     timeout-minutes: 15
 
     # Don't run the CI with draft PR.
@@ -45,7 +45,7 @@ jobs:
     name: demo-integration-scripts
     needs: zig-build-release
 
-    runs-on: ubuntu-latest
+    runs-on: depot-ubuntu-latest
     timeout-minutes: 15
 
     steps:
